@@ -1,6 +1,7 @@
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { AppModule } from './app.module';
+import type { Server } from 'http';
 import 'dotenv/config';
 
 async function bootstrap() {
@@ -21,8 +22,9 @@ async function bootstrap() {
     }),
   );
 
-  const port = process.env.PORT || 3000;
-  await app.listen(port);
+  const port = process.env.PORT || 8080;
+  const server = (await app.listen(port)) as Server;
+  server.setTimeout(60000);
   console.log(`Application is running on: http://localhost:${port}/api`);
 }
 void bootstrap();
