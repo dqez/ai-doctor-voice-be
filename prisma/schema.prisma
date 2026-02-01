@@ -1,0 +1,279 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+
+model Booking {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId         String?   @map("user_id") @db.Uuid
+  clinicId       String?   @map("clinic_id") @db.Uuid
+  serviceId      String?   @map("service_id") @db.Uuid
+  patientName    String    @map("patient_name")
+  patientPhone   String    @map("patient_phone")
+  gender         String?
+  age            Int?
+  symptoms       String?
+  bookingTime    DateTime  @map("booking_time") @db.Timestamp(6)
+  doctorId       String?   @map("doctor_id") @db.Uuid
+  assignedBy     String?   @map("assigned_by") @db.Uuid
+  staffNote      String?   @map("staff_note")
+  status         String?   @default("pending") @db.VarChar(50)
+  createdAt      DateTime? @default(now()) @map("created_at") @db.Timestamp(6)
+  displayId      String?   @unique @map("display_id")
+  address        String?
+  medicalHistory String?   @map("medical_history")
+  allergies      String?
+  bloodType      String?   @map("blood_type") @db.VarChar(10)
+  updatedAt      DateTime? @default(now()) @map("updated_at") @db.Timestamp(6)
+
+  // Relations
+  assignedByUser      User?               @relation("bookings_assigned_byTousers", fields: [assignedBy], references: [id], onUpdate: NoAction)
+  user                User?               @relation("bookings_user_idTousers", fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  clinic              Clinic?             @relation(fields: [clinicId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_bookings_clinic_id_clinics_id")
+  doctor              Doctor?             @relation(fields: [doctorId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_bookings_doctor_id_doctors_id")
+  service             Service?            @relation(fields: [serviceId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_bookings_service_id_services_id")
+  examinationSessions ExaminationSession[]
+  medicalRecord       MedicalRecord?
+  payment             Payment?
+
+  @@index([displayId], map: "idx_bookings_display_id")
+  @@map("bookings")
+}
+
+model Clinic {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name        String
+  address     String?
+  email       String    @unique
+  phone       String    @unique
+  imageUrl    String?   @map("image_url")
+  description String?
+  createdAt   DateTime? @default(now()) @map("created_at") @db.Timestamp(6)
+
+  // Relations
+  bookings Booking[]
+  doctors  Doctor[]
+
+  @@map("clinics")
+}
+
+model ComparisonRecord {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  timestamp       DateTime @default(now()) @db.Timestamp(6)
+  aiResults       Json     @map("ai_results")
+  doctorResults   Json     @map("doctor_results")
+  comparison      Json
+  matchScore      Float    @map("match_score") @db.Real
+  caseId          String?  @map("case_id")
+  sessionId       String?  @map("session_id") @db.Uuid
+  medicalRecordId String?  @map("medical_record_id") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamp(6)
+
+  // Relations
+  medicalRecord      MedicalRecord?      @relation(fields: [medicalRecordId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  examinationSession ExaminationSession? @relation(fields: [sessionId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([createdAt(sort: Desc)], map: "idx_comparison_records_created_at")
+  @@index([matchScore], map: "idx_comparison_records_match_score")
+  @@index([sessionId], map: "idx_comparison_records_session_id")
+  @@map("comparison_records")
+}
+
+model DoctorSchedule {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  doctorId    String    @map("doctor_id") @db.Uuid
+  date        DateTime  @db.Date
+  shiftName   String?   @map("shift_name")
+  startTime   DateTime  @map("start_time") @db.Time(6)
+  endTime     DateTime  @map("end_time") @db.Time(6)
+  maxPatients Int?      @default(10) @map("max_patients")
+  isAvailable Boolean?  @default(true) @map("is_available")
+  createdAt   DateTime? @default(now()) @map("created_at") @db.Timestamp(6)
+
+  // Relations
+  doctor Doctor @relation(fields: [doctorId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_doctor_schedules_doctor_id_doctors_id")
+
+  @@unique([doctorId, date, startTime], map: "unique_doctor_schedule_slot")
+  @@index([date, doctorId], map: "doctor_schedules_idx_date_doctor")
+  @@map("doctor_schedules")
+}
+
+model DoctorService {
+  doctorId  String @map("doctor_id") @db.Uuid
+  serviceId String @map("service_id") @db.Uuid
+
+  // Relations
+  doctor  Doctor  @relation(fields: [doctorId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  service Service @relation(fields: [serviceId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([doctorId, serviceId])
+  @@map("doctor_services")
+}
+
+model Doctor {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId       String?   @map("user_id") @db.Uuid
+  clinicId     String?   @map("clinic_id") @db.Uuid
+  specialty    String
+  degree       String?
+  pricePerSlot Int?      @map("price_per_slot")
+  bio          String?
+  isAvailable  Boolean?  @default(true) @map("is_available")
+  createdAt    DateTime? @default(now()) @map("created_at") @db.Timestamp(6)
+
+  // Relations
+  bookings        Booking[]
+  doctorSchedules DoctorSchedule[]
+  doctorServices  DoctorService[]
+  user            User?            @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  clinic          Clinic?          @relation(fields: [clinicId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_doctors_clinic_id_clinics_id")
+
+  @@map("doctors")
+}
+
+model ExaminationSession {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  patientId      String?  @map("patient_id") @db.Uuid
+  appointmentId  String?  @map("appointment_id") @db.Uuid
+  visitNumber    Int      @map("visit_number")
+  chiefComplaint String?  @map("chief_complaint")
+  visitId        String?  @map("visit_id") @db.VarChar(100)
+  status         String   @default("active") @db.VarChar(50)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamp(6)
+  updatedAt      DateTime @default(now()) @map("updated_at") @db.Timestamp(6)
+  bookingId      String?  @map("booking_id") @db.Uuid
+
+  // Relations
+  comparisonRecords  ComparisonRecord[]
+  transcriptSegments TranscriptSegment[]
+  booking            Booking?           @relation(fields: [bookingId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  patient            User?              @relation(fields: [patientId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([bookingId], map: "idx_examination_sessions_booking_id")
+  @@index([createdAt(sort: Desc)], map: "idx_examination_sessions_created_at")
+  @@index([patientId], map: "idx_examination_sessions_patient_id")
+  @@index([status], map: "idx_examination_sessions_status")
+  @@map("examination_sessions")
+}
+
+model MedicalRecord {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  bookingId   String?   @unique @map("booking_id") @db.Uuid
+  diagnosis   String
+  prescription String?
+  doctorNotes String?   @map("doctor_notes")
+  createdAt   DateTime? @default(now()) @map("created_at") @db.Timestamp(6)
+  sessionId   String?   @map("session_id") @db.Uuid
+  subjective  String?
+  objective   String?
+  assessment  String?
+  plan        String?
+  icdCodes    Json?     @map("icd_codes")
+  status      String    @default("draft") @db.VarChar(50)
+  updatedAt   DateTime  @default(now()) @map("updated_at") @db.Timestamp(6)
+
+  // Relations
+  comparisonRecords ComparisonRecord[]
+  booking           Booking?           @relation(fields: [bookingId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_medical_records_booking_id_bookings_id")
+
+  @@index([icdCodes], map: "idx_medical_records_icd_codes", type: Gin)
+  @@index([sessionId], map: "idx_medical_records_session_id")
+  @@index([status], map: "idx_medical_records_status")
+  @@map("medical_records")
+}
+
+model Payment {
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  bookingId       String?   @unique @map("booking_id") @db.Uuid
+  amount          Int
+  method          String?   @default("banking") @db.VarChar(50)
+  status          String?   @default("pending") @db.VarChar(50)
+  transactionCode String?   @map("transaction_code")
+  cashierId       String?   @map("cashier_id") @db.Uuid
+  paymentDate     DateTime? @map("payment_date") @db.Timestamp(6)
+  createdAt       DateTime? @default(now()) @map("created_at") @db.Timestamp(6)
+
+  // Relations
+  booking Booking? @relation(fields: [bookingId], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_payments_booking_id_bookings_id")
+  cashier User?    @relation(fields: [cashierId], references: [id], onUpdate: NoAction)
+
+  @@map("payments")
+}
+
+model Service {
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name            String    @unique
+  description     String?
+  price           Int
+  durationMinutes Int?      @default(30) @map("duration_minutes")
+  createdAt       DateTime? @default(now()) @map("created_at") @db.Timestamp(6)
+
+  // Relations
+  bookings       Booking[]
+  doctorServices DoctorService[]
+
+  @@map("services")
+}
+
+model User {
+  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name              String    @db.VarChar(255)
+  phone             String?   @unique
+  email             String
+  password          String?
+  role              String?   @default("patient") @db.VarChar(50)
+  avatarUrl         String?   @map("avatar_url")
+  isActive          Boolean?  @default(true) @map("is_active")
+  createdAt         DateTime? @default(now()) @map("created_at") @db.Timestamp(6)
+  provider          String    @default("credentials")
+  providerId        String?   @map("provider_id")
+  displayId         String?   @unique @map("display_id")
+  birthDate         DateTime? @map("birth_date") @db.Date
+  gender            String?   @db.VarChar(20)
+  address           String?
+  medicalHistory    String?   @map("medical_history")
+  allergies         String?
+  bloodType         String?   @map("blood_type") @db.VarChar(10)
+  externalPatientId String?   @map("external_patient_id") @db.VarChar(100)
+  updatedAt         DateTime? @map("updated_at") @db.Timestamptz(6)
+
+  // Relations
+  assignedBookings    Booking[]            @relation("bookings_assigned_byTousers")
+  bookings            Booking[]            @relation("bookings_user_idTousers")
+  doctorProfile       Doctor[]
+  examinationSessions ExaminationSession[]
+  processedPayments   Payment[]
+
+  @@unique([provider, providerId], map: "users_provider_unique")
+  @@index([displayId], map: "idx_users_display_id")
+  @@index([email], map: "idx_users_email")
+  @@index([phone], map: "idx_users_phone")
+  @@index([role], map: "idx_users_role")
+  @@index([email], map: "users_email_index")
+  @@map("users")
+}
+
+model TranscriptSegment {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  sessionId  String   @map("session_id") @db.Uuid
+  speaker    String?  @db.VarChar(100)
+  text       String
+  startMs    Int      @map("start_ms")
+  endMs      Int      @map("end_ms")
+  confidence Float?   @db.Real
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamp(6)
+  updatedAt  DateTime @default(now()) @map("updated_at") @db.Timestamp(6)
+
+  // Relations
+  session ExaminationSession @relation(fields: [sessionId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([sessionId], map: "idx_transcript_segments_session_id")
+  @@index([startMs], map: "idx_transcript_segments_start_ms")
+  @@map("transcript_segments")
+}
